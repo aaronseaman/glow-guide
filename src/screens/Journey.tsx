@@ -1,4 +1,4 @@
-import { Art, Card } from '../components/ui';
+import { Art, Button, Card } from '../components/ui';
 import { Glyph } from '../icons/Glyph';
 import { MILESTONES } from '../content/milestones';
 import { CHILD_TIMELINE, windowsForMonths } from '../content/childTimeline';
@@ -8,7 +8,21 @@ import { currentStage, dismissInsight, useApp } from '../state/store';
 import { monthsSince, toDayKey } from '../util/date';
 
 /** The record of what she has done. No streaks, no percentages, no comparison. */
-export function Journey() {
+export function Journey({
+  onTrends,
+  onHelpMeSayThis,
+  onConflictReset,
+  onRepairAttempts,
+  onGuessGame,
+  onCloseUp,
+}: {
+  onTrends: () => void;
+  onHelpMeSayThis: () => void;
+  onConflictReset: () => void;
+  onRepairAttempts: () => void;
+  onGuessGame: () => void;
+  onCloseUp: () => void;
+}) {
   const { wallet, unlocks, insights, memories, profile } = useApp();
   if (!wallet || !profile) return null;
 
@@ -58,6 +72,42 @@ export function Journey() {
           ))}
         </Card>
       )}
+
+      <Card>
+        <h2 class="h-sm">Trends</h2>
+        <p class="fine">How things have moved over the last week, month, or three — in your own numbers.</p>
+        <Button variant="secondary" full onClick={onTrends}>
+          See trends
+        </Button>
+      </Card>
+
+      <Card>
+        <h2 class="h-sm">Tools</h2>
+        <p class="fine">For the moment you need them, not before.</p>
+        <div class="stack">
+          <Button variant="secondary" full onClick={onHelpMeSayThis}>
+            Help me say this
+          </Button>
+          <Button variant="secondary" full onClick={onConflictReset}>
+            Conflict reset
+          </Button>
+          <Button variant="secondary" full onClick={onRepairAttempts}>
+            Repair attempts
+          </Button>
+        </div>
+      </Card>
+
+      <Card tone="warm">
+        <h2 class="h-sm">Play</h2>
+        <p class="fine">A quick back-and-forth to see how well you know each other.</p>
+        <Button full onClick={onGuessGame}>
+          Do you know me?
+        </Button>
+        <p class="fine">Or go slower and deeper — three sets of questions, out loud, together.</p>
+        <Button full variant="secondary" onClick={onCloseUp}>
+          36 questions
+        </Button>
+      </Card>
 
       <Card>
         <h2 class="h-sm">Milestones</h2>

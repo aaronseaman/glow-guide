@@ -16,7 +16,7 @@ const CATEGORY_LABELS: Record<ItemCategory, string> = {
  * Everything costs earned currency only. There is no way to spend money in Glow Guide,
  * no timers, no limited offers, and chests never come up empty.
  */
-export function Shop() {
+export function Shop({ onCollection }: { onCollection: () => void }) {
   const { wallet, unlocks } = useApp();
   const [message, setMessage] = useState('');
   if (!wallet) return null;
@@ -30,6 +30,14 @@ export function Shop() {
         <h2 class="h-sm">The little shop</h2>
         <Purse coins={wallet.coins} gems={wallet.gems} />
       </div>
+
+      <Card tone="deep">
+        <h3 class="h-sm h-sm--on-deep">Collection</h3>
+        <p class="fine fine--on-deep">A different kind of shelf — cards found by opening the Summon.</p>
+        <Button full onClick={onCollection}>
+          Open the Collection
+        </Button>
+      </Card>
 
       {message && (
         <Card tone="soft">

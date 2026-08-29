@@ -12,6 +12,9 @@ Nothing user-facing is hardcoded in a component. Every string, quest, threshold 
 | `babyActivities.ts` | 10 being-with activities | Never scored, never developmental targets |
 | `relationshipQuests.ts` | 10 partner quests | All flagged `requiresPartner` |
 | `mojoQuests.ts` | The 9-stage ladder and 9 quests | All flagged `requiresOptIn: 'mojo'` |
+| `intimacyPreferenceItems.ts` | Sexy Time's yes/curious/maybe/no/skip checklist, 24 items across 6 categories | A "no" is permanent; see `excludedItemIds()` |
+| `intimacyActivities.ts` | 14 Sexy Time activities extending the mojo pool | Tagged with `categoryTags`; some `unlockCost`-gated |
+| `watchFor.ts` | Condensed, renamed Four Horsemen (4 items) | Self-facing only; used on the Breathe screen |
 | `guides.ts` | 5 guides and the dialogue book | Shared meanings, per-guide flavour |
 | `milestones.ts` | 9 mother-focused milestones | Keyed to progress metrics |
 | `celebrations.ts` | Birthday, month-mark, return, season | Templated with `{name}`, `{age}`, `{guide}` |

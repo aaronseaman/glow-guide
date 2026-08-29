@@ -1,22 +1,29 @@
 import Dexie, { type Table } from 'dexie';
 import type {
   Attempt,
+  CollectibleCardState,
+  CompletedActivity,
   DayLog,
   ExportBundle,
   InsightRecord,
+  IntimacyPreference,
+  LocalEvent,
   MemoryEntry,
   MojoState,
   Profile,
+  PullRecord,
   RewardEvent,
   SafetyState,
   ScreeningEntry,
   Settings,
+  ShownDevelopmentTip,
   Unlock,
   Wallet,
+  WatchForCheckIn,
   WeatherEntry,
 } from './types';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 6;
 export const APP_VERSION = '1.0.0';
 
 /**
@@ -38,6 +45,13 @@ export class GlowDB extends Dexie {
   insights!: Table<InsightRecord, number>;
   memories!: Table<MemoryEntry, number>;
   days!: Table<DayLog, string>;
+  intimacyPreferences!: Table<IntimacyPreference, string>;
+  localEvents!: Table<LocalEvent, number>;
+  completedActivities!: Table<CompletedActivity, number>;
+  cardStates!: Table<CollectibleCardState, string>;
+  pulls!: Table<PullRecord, number>;
+  watchForCheckIns!: Table<WatchForCheckIn, number>;
+  shownDevelopmentTips!: Table<ShownDevelopmentTip, number>;
 
   constructor(name = 'glow-guide') {
     super(name);
@@ -94,6 +108,105 @@ export class GlowDB extends Dexie {
             if (typeof w.stars !== 'number') w.stars = stars;
           });
       });
+
+    // v3 — adds intimacyPreferences for the Sexy Time checklist. Purely additive: no
+    // existing table changes shape, so no data migration is needed beyond creating it.
+    this.version(3).stores({
+      profile: 'id',
+      settings: 'id',
+      wallet: 'id',
+      safety: 'id',
+      mojo: 'id',
+      weather: '++id, day, at',
+      screenings: '++id, at, instrument',
+      attempts: '++id, day, at, questId, needId',
+      rewards: '++id, day, at',
+      unlocks: 'id, at',
+      insights: '++id, at, ruleId',
+      memories: '++id, day, at, kind',
+      days: 'id',
+      intimacyPreferences: 'id, value, at',
+    });
+
+    // v4 — adds localEvents (lightweight engagement tracking for Trends) and
+    // completedActivities (child-development activities). Both purely additive.
+    this.version(4).stores({
+      profile: 'id',
+      settings: 'id',
+      wallet: 'id',
+      safety: 'id',
+      mojo: 'id',
+      weather: '++id, day, at',
+      screenings: '++id, at, instrument',
+      attempts: '++id, day, at, questId, needId',
+      rewards: '++id, day, at',
+      unlocks: 'id, at',
+      insights: '++id, at, ruleId',
+      memories: '++id, day, at, kind',
+      days: 'id',
+      intimacyPreferences: 'id, value, at',
+      localEvents: '++id, type, at, day',
+      completedActivities: '++id, activityId, childId, at, day',
+    });
+
+    // v5 — adds cardStates (collection progress) and pulls (pity-counter history).
+    // Purely additive.
+    this.version(5).stores({
+      profile: 'id',
+      settings: 'id',
+      wallet: 'id',
+      safety: 'id',
+      mojo: 'id',
+      weather: '++id, day, at',
+      screenings: '++id, at, instrument',
+      attempts: '++id, day, at, questId, needId',
+      rewards: '++id, day, at',
+      unlocks: 'id, at',
+      insights: '++id, at, ruleId',
+      memories: '++id, day, at, kind',
+      days: 'id',
+      intimacyPreferences: 'id, value, at',
+      localEvents: '++id, type, at, day',
+      completedActivities: '++id, activityId, childId, at, day',
+      cardStates: 'id, isUnlocked',
+      pulls: '++id, at, day, rarity',
+    });
+
+    // v6 — adds watchForCheckIns (the positively-framed relationship check-in) and
+    // shownDevelopmentTips (rotation memory for the Growing card), and backfills the
+    // new optional PIN fields on the settings row.
+    this.version(6)
+      .stores({
+        profile: 'id',
+        settings: 'id',
+        wallet: 'id',
+        safety: 'id',
+        mojo: 'id',
+        weather: '++id, day, at',
+        screenings: '++id, at, instrument',
+        attempts: '++id, day, at, questId, needId',
+        rewards: '++id, day, at',
+        unlocks: 'id, at',
+        insights: '++id, at, ruleId',
+        memories: '++id, day, at, kind',
+        days: 'id',
+        intimacyPreferences: 'id, value, at',
+        localEvents: '++id, type, at, day',
+        completedActivities: '++id, activityId, childId, at, day',
+        cardStates: 'id, isUnlocked',
+        pulls: '++id, at, day, rarity',
+        watchForCheckIns: '++id, at, day, patternId',
+        shownDevelopmentTips: '++id, tipId, shownAt',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('settings')
+          .toCollection()
+          .modify((s: Partial<Settings>) => {
+            if (typeof s.pinEnabled !== 'boolean') s.pinEnabled = false;
+            if (s.pinHash === undefined) s.pinHash = null;
+          });
+      });
   }
 }
 
@@ -123,6 +236,8 @@ export function defaultSettings(): Settings {
     crisisContacts: [],
     region: 'other',
     lastSeenVersion: APP_VERSION,
+    pinEnabled: false,
+    pinHash: null,
   };
 }
 
@@ -176,6 +291,7 @@ export async function exportAll(database: GlowDB = db): Promise<ExportBundle> {
     insights,
     memories,
     days,
+    intimacyPreferences,
   ] = await Promise.all([
     database.profile.get('me'),
     database.settings.get('settings'),
@@ -190,6 +306,15 @@ export async function exportAll(database: GlowDB = db): Promise<ExportBundle> {
     database.insights.toArray(),
     database.memories.toArray(),
     database.days.toArray(),
+    database.intimacyPreferences.toArray(),
+  ]);
+  const [localEvents, completedActivities, cardStates, pulls, watchForCheckIns, shownDevelopmentTips] = await Promise.all([
+    database.localEvents.toArray(),
+    database.completedActivities.toArray(),
+    database.cardStates.toArray(),
+    database.pulls.toArray(),
+    database.watchForCheckIns.toArray(),
+    database.shownDevelopmentTips.toArray(),
   ]);
 
   return {
@@ -209,6 +334,13 @@ export async function exportAll(database: GlowDB = db): Promise<ExportBundle> {
     insights,
     memories,
     days,
+    intimacyPreferences,
+    localEvents,
+    completedActivities,
+    cardStates,
+    pulls,
+    watchForCheckIns,
+    shownDevelopmentTips,
   };
 }
 
@@ -239,6 +371,13 @@ export async function importAll(bundle: unknown, database: GlowDB = db): Promise
     if (b.insights?.length) await database.insights.bulkPut(b.insights.map(stripId));
     if (b.memories?.length) await database.memories.bulkPut(b.memories.map(stripId));
     if (b.days?.length) await database.days.bulkPut(b.days);
+    if (b.intimacyPreferences?.length) await database.intimacyPreferences.bulkPut(b.intimacyPreferences);
+    if (b.localEvents?.length) await database.localEvents.bulkPut(b.localEvents.map(stripId));
+    if (b.completedActivities?.length) await database.completedActivities.bulkPut(b.completedActivities.map(stripId));
+    if (b.cardStates?.length) await database.cardStates.bulkPut(b.cardStates);
+    if (b.pulls?.length) await database.pulls.bulkPut(b.pulls.map(stripId));
+    if (b.watchForCheckIns?.length) await database.watchForCheckIns.bulkPut(b.watchForCheckIns.map(stripId));
+    if (b.shownDevelopmentTips?.length) await database.shownDevelopmentTips.bulkPut(b.shownDevelopmentTips.map(stripId));
   });
   await ensureSeeded(database);
 }
@@ -253,14 +392,25 @@ function stripId<T extends { id?: number }>(row: T): T {
 export async function deleteActivityHistory(database: GlowDB = db): Promise<void> {
   await database.transaction(
     'rw',
-    [database.attempts, database.weather, database.insights, database.days],
+    [database.attempts, database.weather, database.insights, database.days, database.localEvents, database.completedActivities, database.pulls, database.watchForCheckIns],
     async () => {
       await database.attempts.clear();
       await database.weather.clear();
       await database.insights.clear();
       await database.days.clear();
+      await database.localEvents.clear();
+      await database.completedActivities.clear();
+      await database.pulls.clear();
+      await database.watchForCheckIns.clear();
     },
   );
+}
+
+/** Sexy Time preferences live in their own table so they can be cleared independently
+ *  of general activity history — a private boundary, not something swept up by
+ *  "delete activity history" without asking. */
+export async function deleteIntimacyPreferences(database: GlowDB = db): Promise<void> {
+  await database.intimacyPreferences.clear();
 }
 
 /** Resets currency and unlocks. The constellation is preserved — those stars were earned. */
@@ -278,4 +428,51 @@ export async function deleteEverything(database: GlowDB = db): Promise<void> {
   await database.delete();
   await database.open();
   await ensureSeeded(database);
+}
+
+export interface DataSummaryRow {
+  label: string;
+  count: number;
+}
+
+/**
+ * A plain count of what's actually stored, table by table, in language a non-engineer
+ * can read — the answer to "what does this app actually keep about us". No content is
+ * shown, just how much of each kind of thing exists.
+ */
+export async function dataSummary(database: GlowDB = db): Promise<DataSummaryRow[]> {
+  const [
+    weather,
+    screenings,
+    attempts,
+    memories,
+    intimacyPreferences,
+    completedActivities,
+    watchForCheckIns,
+    allCardStates,
+    days,
+  ] = await Promise.all([
+    database.weather.count(),
+    database.screenings.count(),
+    database.attempts.count(),
+    database.memories.count(),
+    database.intimacyPreferences.count(),
+    database.completedActivities.count(),
+    database.watchForCheckIns.count(),
+    database.cardStates.toArray(),
+    database.days.count(),
+  ]);
+  const cardStates = allCardStates.filter((c) => c.isUnlocked).length;
+
+  return [
+    { label: 'Daily weather check-ins', count: weather },
+    { label: 'Screening answers', count: screenings },
+    { label: 'Quests and activities tried', count: attempts },
+    { label: 'Relationship check-ins', count: watchForCheckIns },
+    { label: 'Sexy Time preferences answered', count: intimacyPreferences },
+    { label: 'Child activities logged', count: completedActivities },
+    { label: 'Memory book entries', count: memories },
+    { label: 'Cards collected', count: cardStates },
+    { label: 'Days the app has been opened', count: days },
+  ];
 }

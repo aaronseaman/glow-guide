@@ -14,6 +14,11 @@ body {
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
+  /* Stops iOS Safari's double-tap-to-zoom gesture. Deliberately not done via
+     `user-scalable=no` on the viewport meta tag — that also disables pinch-zoom,
+     which is a real accessibility regression for anyone with low vision.
+     touch-action only removes the double-tap gesture and leaves pinch-zoom intact. */
+  touch-action: manipulation;
 }
 
 h1, h2, h3, p, ul, ol, figure { margin: 0; }
@@ -26,6 +31,7 @@ button {
   background: none;
   cursor: pointer;
   min-height: var(--tap);
+  touch-action: manipulation;
 }
 
 input, select {

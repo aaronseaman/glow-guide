@@ -2,18 +2,30 @@ import { useSyncExternalStore } from 'preact/compat';
 import { db, ensureSeeded } from '../db/db';
 import type {
   Attempt,
+  CollectibleCardState,
+  CompletedActivity,
   DayLog,
+  GuideId,
   Helpfulness,
   InsightRecord,
+  IntimacyPreference,
+  LocalEvent,
+  LocalEventType,
   MemoryEntry,
   MojoState,
   NeedId,
+  PreferenceValue,
   Profile,
+  PullRecord,
+  Rarity,
   SafetyState,
   ScreeningEntry,
   Settings,
+  ShownDevelopmentTip,
   Unlock,
   Wallet,
+  WatchForCheckIn,
+  WatchForValue,
   WeatherEntry,
   WeatherId,
 } from '../db/types';
@@ -22,8 +34,12 @@ import { CELEBRATIONS, fillTemplate } from '../content/celebrations';
 import { INSIGHT_RULES } from '../content/insightRules';
 import { NEEDS_BY_ID } from '../content/needs';
 import { scanText } from '../content/safetyRules';
+import { hashPin, verifyPin as verifyPinHash } from '../safety/pin';
 import { CATALOGUE_BY_ID, type ChestDefinition, openChest } from '../game/catalogue';
 import { applyReward, calculateReward, isCrisis, spend } from '../game/rewards';
+import type { CardDefinition } from '../content/cardPool';
+import { CLOSENESS_SET_REWARD } from '../content/closenessQuestions';
+import { DUPLICATE_REFUND, PULL_COST, pull } from '../game/gacha';
 import { computeMetrics, newlyReached } from '../game/progress';
 import { QUESTS_BY_ID } from '../game/suggest';
 import { stageForWeeks } from '../content/motherTimeline';
@@ -44,6 +60,18 @@ export interface AppState {
   insights: InsightRecord[];
   memories: MemoryEntry[];
   today: DayLog | null;
+  intimacyPreferences: IntimacyPreference[];
+  localEvents: LocalEvent[];
+  completedActivities: CompletedActivity[];
+  cardStates: CollectibleCardState[];
+  pulls: PullRecord[];
+  watchForCheckIns: WatchForCheckIn[];
+  shownDevelopmentTips: ShownDevelopmentTip[];
+  /** True whenever a PIN is set and hasn't been entered yet this launch. Resets to
+   *  true on every fresh boot — the lock is never "remembered" past a reload. */
+  locked: boolean;
+  /** Set briefly after any coin/gem gain, for the reward-burst toast; cleared by the UI once shown. */
+  lastReward: { coins: number; gems: number; at: number } | null;
   /** Queued celebrations to show on next paint — the iOS notification fallback. */
   pendingCelebrations: PendingCelebration[];
 }
@@ -71,6 +99,15 @@ let state: AppState = {
   insights: [],
   memories: [],
   today: null,
+  intimacyPreferences: [],
+  localEvents: [],
+  completedActivities: [],
+  cardStates: [],
+  pulls: [],
+  watchForCheckIns: [],
+  shownDevelopmentTips: [],
+  locked: false,
+  lastReward: null,
   pendingCelebrations: [],
 };
 
@@ -108,11 +145,13 @@ export async function boot(): Promise<void> {
   await ensureSeeded();
   await refresh();
   await openToday();
+  // The lock, if any, is decided fresh on every boot — never remembered past a reload.
+  set({ locked: Boolean(state.settings?.pinEnabled && state.settings.pinHash) });
   set({ ready: true });
 }
 
 export async function refresh(): Promise<void> {
-  const [profile, settings, wallet, safety, mojo, attempts, weather, screenings, unlocks, insights, memories] =
+  const [profile, settings, wallet, safety, mojo, attempts, weather, screenings, unlocks, insights, memories, intimacyPreferences] =
     await Promise.all([
       db.profile.get('me'),
       db.settings.get('settings'),
@@ -125,7 +164,16 @@ export async function refresh(): Promise<void> {
       db.unlocks.toArray(),
       db.insights.orderBy('at').reverse().limit(20).toArray(),
       db.memories.orderBy('at').reverse().limit(100).toArray(),
+      db.intimacyPreferences.toArray(),
     ]);
+  const [localEvents, completedActivities, cardStates, pulls, watchForCheckIns, shownDevelopmentTips] = await Promise.all([
+    db.localEvents.orderBy('at').reverse().limit(400).toArray(),
+    db.completedActivities.orderBy('at').reverse().toArray(),
+    db.cardStates.toArray(),
+    db.pulls.orderBy('at').reverse().limit(200).toArray(),
+    db.watchForCheckIns.orderBy('at').reverse().limit(200).toArray(),
+    db.shownDevelopmentTips.orderBy('shownAt').reverse().limit(50).toArray(),
+  ]);
 
   set({
     profile: profile ?? null,
@@ -138,6 +186,13 @@ export async function refresh(): Promise<void> {
     screenings,
     unlocks,
     insights,
+    intimacyPreferences,
+    localEvents,
+    completedActivities,
+    cardStates,
+    pulls,
+    watchForCheckIns,
+    shownDevelopmentTips,
     memories,
   });
 }
@@ -377,9 +432,14 @@ async function awardParticipation(
     stars: result.stars,
   });
   await saveDay({ interactions: today.interactions + 1 });
-  set({ wallet: next });
+  set({ wallet: next, lastReward: result.coins || result.gems ? { coins: result.coins, gems: result.gems, at: Date.now() } : state.lastReward });
 
   await grantMilestones();
+}
+
+/** Clears the reward-burst toast once the UI has shown it. */
+export function clearLastReward(): void {
+  set({ lastReward: null });
 }
 
 async function grantMilestones(): Promise<void> {
@@ -473,6 +533,250 @@ export async function openChestNow(chest: ChestDefinition): Promise<{ ok: boolea
   return { ok: true, itemId: result.itemId, coins: result.coins };
 }
 
+/**
+ * Unlocks a coin/gem-gated quest (currently only used by Sexy Time's `unlockCost`
+ * activities). Same mechanism as buying a shop item — earned currency only, one-time,
+ * recorded in the same `unlocks` table so `owns()` and the suggestion engine's
+ * ownership filter both just work without any special-casing.
+ */
+export async function unlockQuest(questId: string, cost: { coins?: number; gems?: number }): Promise<{ ok: boolean; message?: string }> {
+  const { wallet } = state;
+  if (!wallet) return { ok: false };
+  if (owns(questId)) return { ok: true };
+
+  const next = spend(wallet, cost);
+  if (!next) return { ok: false, message: 'Not enough yet. It will keep.' };
+
+  await db.wallet.put(next);
+  await db.unlocks.put({ id: questId, at: Date.now(), source: 'shop' });
+  set({ wallet: next });
+  await refresh();
+  return { ok: true };
+}
+
+/* ------------------------------------------------------------------ *
+ * Card collection / gacha pulls
+ * ------------------------------------------------------------------ */
+
+/** How many pulls since the last epic-or-better, read from recent pull history —
+ *  this drives the pity floor in game/gacha.ts. */
+export function pullsSinceEpicOrBetter(): number {
+  let count = 0;
+  // state.pulls is already ordered most-recent-first.
+  for (const p of state.pulls) {
+    if (p.rarity === 'epic' || p.rarity === 'legendary') break;
+    count += 1;
+  }
+  return count;
+}
+
+export interface PullOutcome {
+  ok: boolean;
+  message?: string;
+  card?: CardDefinition;
+  rarity?: Rarity;
+  wasDuplicate?: boolean;
+  refundCoins?: number;
+}
+
+/**
+ * Spends currency for one pull. Gated by crisis mode exactly like the rest of the
+ * reward economy: `isCrisis()` blocks it outright, same function, same rule, no
+ * exception carved out for this feature. A duplicate never returns empty-handed — it
+ * converts to coins on the spot, applied in the same transaction as the pull itself.
+ */
+export async function pullCard(): Promise<PullOutcome> {
+  const { wallet, safety } = state;
+  if (!wallet || !safety) return { ok: false };
+  if (isCrisis(safety.level)) {
+    return { ok: false, message: 'This is paused for now — nothing about this is more important than you right now.' };
+  }
+
+  const afterCost = spend(wallet, PULL_COST);
+  if (!afterCost) return { ok: false, message: 'Not enough gems yet. It will keep.' };
+
+  const ownedIds = new Set(state.cardStates.filter((c) => c.isUnlocked).map((c) => c.id));
+  const result = pull(pullsSinceEpicOrBetter(), ownedIds);
+
+  let wallet2 = afterCost;
+  let refundCoins = 0;
+  if (result.wasDuplicate) {
+    refundCoins = DUPLICATE_REFUND[result.rarity];
+    wallet2 = applyReward(wallet2, { coins: refundCoins, gems: 0, stars: 0 });
+  }
+
+  const day = toDayKey();
+  await db.pulls.add({ at: Date.now(), day, cardId: result.card.id, rarity: result.rarity, wasDuplicate: result.wasDuplicate });
+
+  const existing = await db.cardStates.get(result.card.id);
+  await db.cardStates.put({
+    id: result.card.id,
+    isUnlocked: true,
+    dateUnlocked: existing?.dateUnlocked ?? Date.now(),
+    copiesOwned: (existing?.copiesOwned ?? 0) + 1,
+  });
+
+  await db.wallet.put(wallet2);
+  set({ wallet: wallet2, lastReward: refundCoins ? { coins: refundCoins, gems: 0, at: Date.now() } : state.lastReward });
+  await refresh();
+
+  return {
+    ok: true,
+    card: result.card,
+    rarity: result.rarity,
+    wasDuplicate: result.wasDuplicate,
+    refundCoins,
+  };
+}
+
+export function ownedCardIds(): Set<string> {
+  return new Set(state.cardStates.filter((c) => c.isUnlocked).map((c) => c.id));
+}
+
+/* ------------------------------------------------------------------ *
+ * Privacy lock
+ * ------------------------------------------------------------------ */
+
+/** Sets or changes the PIN. Only the hash is ever stored — see safety/pin.ts. */
+export async function setPin(pin: string): Promise<void> {
+  const hash = await hashPin(pin);
+  await saveSettings({ pinEnabled: true, pinHash: hash });
+}
+
+export async function disablePin(): Promise<void> {
+  await saveSettings({ pinEnabled: false, pinHash: null });
+}
+
+/** Checks a PIN attempt and, if correct, unlocks the app for the rest of this launch. */
+export async function unlockWithPin(pin: string): Promise<boolean> {
+  const hash = state.settings?.pinHash;
+  if (!hash) return true; // no PIN set — nothing to unlock
+  const ok = await verifyPinHash(pin, hash);
+  if (ok) set({ locked: false });
+  return ok;
+}
+
+/* ------------------------------------------------------------------ *
+ * Watch For check-ins
+ * ------------------------------------------------------------------ */
+
+/**
+ * Records one "have you noticed...?" answer. Paid the same participation reward no
+ * matter what's answered — "no" pays exactly what "yes" pays — so there is no reward
+ * incentive anywhere in this flow to answer anything but honestly.
+ */
+export async function recordWatchForCheckIn(patternId: string, value: WatchForValue): Promise<void> {
+  await db.watchForCheckIns.add({ at: Date.now(), day: toDayKey(), patternId, value });
+  await awardParticipation(`watch-for:${patternId}`, 6);
+  await refresh();
+}
+
+/* ------------------------------------------------------------------ *
+ * Development tip rotation
+ * ------------------------------------------------------------------ */
+
+export async function recordShownTip(tipId: string): Promise<void> {
+  await db.shownDevelopmentTips.add({ tipId, shownAt: Date.now() });
+  await refresh();
+}
+
+/* ------------------------------------------------------------------ *
+ * Sexy Time preferences
+ * ------------------------------------------------------------------ */
+
+/**
+ * Records one answer on the preference checklist. A "no" here is permanent and
+ * absolute — it is read directly by the suggestion engine's hard exclusion filter and
+ * never softened, scored around, or asked again. Answering earns the same small
+ * participation reward as any other honest check-in; the answer itself never does.
+ */
+export async function recordIntimacyPreference(itemId: string, value: PreferenceValue): Promise<void> {
+  await db.intimacyPreferences.put({ id: itemId, value, at: Date.now() });
+  await awardParticipation(`intimacy-pref:${itemId}`, 4);
+  await refresh();
+}
+
+export function intimacyExcludedItems(): Set<string> {
+  const excluded = new Set<string>();
+  for (const p of state.intimacyPreferences) if (p.value === 'no') excluded.add(p.id);
+  return excluded;
+}
+
+export function intimacyInterestedItems(): Set<string> {
+  const interested = new Set<string>();
+  for (const p of state.intimacyPreferences) if (p.value === 'yes' || p.value === 'curious') interested.add(p.id);
+  return interested;
+}
+
+/* ------------------------------------------------------------------ *
+ * Local engagement events and child activities
+ * ------------------------------------------------------------------ */
+
+/**
+ * Records a single, minimal local event — used only so Trends can say things like
+ * "you used Conflict Reset three times this month" without a general analytics table.
+ * No metadata beyond type, timestamp and day; nothing here ever leaves the device.
+ */
+export async function logEvent(type: LocalEventType): Promise<void> {
+  await db.localEvents.add({ type, at: Date.now(), day: toDayKey() });
+  await refresh();
+}
+
+/**
+ * Marks one "Do you know me?" round as finished. Pays the same small participation
+ * reward every other quest pays for showing up — the round's actual answers are
+ * never stored, so this is the only trace it leaves.
+ */
+export async function completeGuessGameRound(): Promise<void> {
+  await db.localEvents.add({ type: 'connection-guess-game', at: Date.now(), day: toDayKey() });
+  await awardParticipation('connection-guess-game', 10);
+  await refresh();
+}
+
+/** Shared by Would You Rather, Desire Cards, and Connection Challenges — reaching the
+ *  end of a shuffle-round in any of the three pays the same small participation
+ *  reward as everything else. */
+export async function completeSexySubgame(type: 'sexy-would-you-rather' | 'sexy-desire-cards' | 'sexy-challenges'): Promise<void> {
+  await db.localEvents.add({ type, at: Date.now(), day: toDayKey() });
+  await awardParticipation(type, 8);
+  await refresh();
+}
+
+/**
+ * Marks one closeness-question set as finished. Nothing either person said is ever
+ * stored — this only records that the set was completed, so the reward can be paid
+ * and so the set can show as done next time. A set can be replayed any time; there's
+ * no rule against going through it again.
+ */
+export async function completeClosenessSet(set: 1 | 2 | 3): Promise<void> {
+  const type = (`closeness-set-${set}`) as LocalEventType;
+  const reward = CLOSENESS_SET_REWARD[set];
+  await db.localEvents.add({ type, at: Date.now(), day: toDayKey() });
+  await awardParticipation(`closeness-set-${set}`, reward.coins, reward.gems);
+  await refresh();
+}
+
+export function closenessSetsCompleted(): Set<1 | 2 | 3> {
+  const done = new Set<1 | 2 | 3>();
+  for (const e of state.localEvents) {
+    if (e.type === 'closeness-set-1') done.add(1);
+    if (e.type === 'closeness-set-2') done.add(2);
+    if (e.type === 'closeness-set-3') done.add(3);
+  }
+  return done;
+}
+
+/**
+ * Records a completed child-development activity and pays the same small
+ * participation reward as anything else in the app. There is no streak, no "on
+ * track" flag, and nothing here is ever compared between children or against a norm.
+ */
+export async function recordChildActivity(activityId: string, childId: string): Promise<void> {
+  await db.completedActivities.add({ activityId, childId, at: Date.now(), day: toDayKey() });
+  await awardParticipation(`child-activity:${activityId}`, 8);
+  await refresh();
+}
+
 /* ------------------------------------------------------------------ *
  * Derived helpers
  * ------------------------------------------------------------------ */
@@ -491,4 +795,42 @@ export function todayWeather(): WeatherId | null {
 
 export function owns(itemId: string): boolean {
   return state.unlocks.some((u) => u.id === itemId);
+}
+
+/**
+ * The guide currently active always counts as owned, even with no `unlocks` row for
+ * it — this grandfathers in the guide chosen at onboarding (and any switch to a guide
+ * already owned) without needing a migration or a write at onboarding time.
+ */
+export function ownsGuide(guideId: string): boolean {
+  return state.profile?.guideId === guideId || owns(`guide-${guideId}`);
+}
+
+/**
+ * Switches the active guide. Free and instant among guides already owned — including
+ * the one chosen at onboarding, which is always free. Switching to a new one costs
+ * GUIDE_UNLOCK_COST once; after that it's owned permanently, same as any shop item.
+ */
+export async function switchGuide(
+  guideId: GuideId,
+  cost: { coins?: number; gems?: number },
+): Promise<{ ok: boolean; message?: string }> {
+  const { profile, wallet } = state;
+  if (!profile || !wallet) return { ok: false };
+  if (profile.guideId === guideId) return { ok: true };
+
+  if (ownsGuide(guideId)) {
+    await saveProfile({ guideId });
+    return { ok: true };
+  }
+
+  const next = spend(wallet, cost);
+  if (!next) return { ok: false, message: 'Not enough yet. It will keep.' };
+
+  await db.wallet.put(next);
+  await db.unlocks.put({ id: `guide-${guideId}`, at: Date.now(), source: 'shop' });
+  set({ wallet: next });
+  await saveProfile({ guideId });
+  await refresh();
+  return { ok: true };
 }

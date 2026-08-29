@@ -377,6 +377,111 @@ h1 { font-size: var(--step-3); font-weight: 700; letter-spacing: -0.02em; line-h
 .breath-label { font-size: var(--step-2); font-weight: 700; color: var(--violet-700); }
 
 /* ------------------------------------------------------------------ *
+ * Sexy Time preferences & activities
+ * ------------------------------------------------------------------ */
+
+.pref-row { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.pref-pill {
+  padding: 6px var(--s3);
+  border-radius: var(--r-pill);
+  background: var(--surface-soft);
+  color: var(--text-soft);
+  font-size: var(--step--1);
+  font-weight: 700;
+  min-height: 36px;
+}
+.pref-pill.is-selected { background: var(--violet-600); color: #fff; }
+
+.locked-activity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding-block: var(--s2);
+  border-bottom: 1px solid var(--hairline);
+}
+.locked-activity:last-child { border-bottom: none; }
+
+.sexy-mode-tabs { flex-wrap: wrap; }
+
+.wyr-pair { display: flex; flex-direction: column; gap: var(--s3); align-items: stretch; }
+.wyr-option {
+  padding: var(--s5) var(--s4);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-soft);
+  font-size: var(--step-1);
+  font-weight: 700;
+  text-align: center;
+}
+.wyr-option:active { transform: scale(0.99); }
+
+.watch-for-try {
+  background: var(--leaf-100);
+  border-radius: var(--r-md);
+  padding: var(--s3);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.repair-card {
+  width: 100%;
+  text-align: left;
+  padding: var(--s4);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-soft);
+  font-size: var(--step-1);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.repair-card:active { transform: scale(0.99); }
+
+.closeness-set-card {
+  width: 100%;
+  text-align: left;
+  padding: var(--s4);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-soft);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.closeness-set-card:active { transform: scale(0.99); }
+.closeness-set-card__head { display: flex; align-items: center; justify-content: space-between; }
+.closeness-set-card__head b { font-size: var(--step-1); }
+
+.growing-activity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--hairline);
+}
+
+.trend-bars {
+  width: 100%;
+  height: 90px;
+  fill: var(--violet-600);
+}
+
+.calendar-heatmap {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11px, 1fr));
+  gap: 3px;
+}
+.calendar-heatmap__cell {
+  aspect-ratio: 1;
+  border-radius: 3px;
+  background: var(--violet-600);
+}
+.calendar-heatmap__cell[data-empty='true'] {
+  background: var(--hairline);
+}
+
+/* ------------------------------------------------------------------ *
  * Forms
  * ------------------------------------------------------------------ */
 
@@ -430,6 +535,22 @@ h1 { font-size: var(--step-3); font-weight: 700; letter-spacing: -0.02em; line-h
 .swatch--meadow { background: #5E9550; }
 .swatch--tide { background: #3574B8; }
 .swatch.is-on { box-shadow: 0 0 0 2.5px var(--ink-900); }
+
+.guide-picker {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--s3);
+}
+.guide-picker__item {
+  display: grid;
+  justify-items: center;
+  gap: var(--s1);
+  padding: var(--s3);
+  border-radius: var(--r-lg);
+  background: var(--surface-soft);
+  text-align: center;
+}
+.guide-picker__item.is-active { box-shadow: 0 0 0 2.5px var(--accent); background: var(--surface); }
 
 .disclosure { border-top: 1px solid var(--hairline); padding-top: var(--s3); }
 .disclosure summary { font-weight: 700; cursor: pointer; min-height: var(--tap); display: flex; align-items: center; }
@@ -502,19 +623,24 @@ h1 { font-size: var(--step-3); font-weight: 700; letter-spacing: -0.02em; line-h
  * ------------------------------------------------------------------ */
 
 .onboarding {
-  min-height: 100dvh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   background: linear-gradient(180deg, var(--violet-050), var(--bg) 45%);
+  overflow: hidden; /* the page itself never scrolls — only .onboarding__body does */
 }
 .onboarding__body {
   flex: 1;
+  min-height: 0; /* required for flex children to actually shrink and scroll instead of overflowing */
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding: calc(var(--safe-top) + var(--s6)) var(--s4) var(--s4);
   max-width: 560px;
   width: 100%;
   margin: 0 auto;
 }
 .onboarding__foot {
+  flex: none; /* always visible, never scrolls away — the Next/Back buttons are never hidden */
   padding: var(--s3) var(--s4) calc(var(--safe-bottom) + var(--s4));
   display: flex;
   flex-direction: column;
@@ -522,6 +648,9 @@ h1 { font-size: var(--step-3); font-weight: 700; letter-spacing: -0.02em; line-h
   max-width: 560px;
   width: 100%;
   margin: 0 auto;
+  box-shadow: 0 -8px 16px -12px rgba(43, 35, 64, 0.18); /* a visible seam, so it reads as "more above" rather than the buttons just floating */
+  position: relative;
+  z-index: 1;
 }
 .onboarding__actions { display: flex; gap: var(--s2); }
 .ob-welcome { display: grid; justify-items: center; gap: var(--s4); text-align: center; }
@@ -648,6 +777,31 @@ h1 { font-size: var(--step-3); font-weight: 700; letter-spacing: -0.02em; line-h
 }
 @keyframes reminder-in { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
 
+.reward-burst {
+  position: fixed;
+  top: calc(var(--safe-top) + var(--s3));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: var(--s2);
+  z-index: 110;
+  animation: reward-burst-in var(--dur-calm) var(--ease), reward-burst-out var(--dur-calm) var(--ease) 1.2s forwards;
+}
+.reward-burst__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--gold-400);
+  color: var(--ink-900);
+  font-weight: 800;
+  padding: 6px var(--s4);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-lift);
+}
+.reward-burst__chip--gem { background: var(--violet-600); color: #fff; }
+@keyframes reward-burst-in { from { transform: translate(-50%, -10px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+@keyframes reward-burst-out { to { opacity: 0; transform: translate(-50%, -6px); } }
+
 /* ------------------------------------------------------------------ *
  * Wider screens: the app stays a phone-shaped column, centred
  * ------------------------------------------------------------------ */
@@ -655,3 +809,205 @@ h1 { font-size: var(--step-3); font-weight: 700; letter-spacing: -0.02em; line-h
 @media (min-width: 620px) {
   .app, .screen, .onboarding { max-width: 560px; margin: 0 auto; box-shadow: var(--shadow-soft); }
 }
+
+/* ------------------------------------------------------------------ *
+ * Collection / Summon — its own visual world, deliberately distinct
+ * from the calm violet system everywhere else in the app.
+ * ------------------------------------------------------------------ */
+
+.gacha-screen {
+  min-height: 100dvh;
+  padding: calc(var(--safe-top) + var(--s4)) var(--s4) calc(var(--safe-bottom) + var(--s6));
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  background: var(--gacha-purple-900);
+  color: var(--gacha-parchment);
+  position: relative;
+  isolation: isolate;
+}
+.gacha-screen__bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -1;
+  opacity: 0.5;
+}
+.gacha-screen--summon { justify-content: flex-start; align-items: stretch; }
+
+.h-sm--on-gold { color: var(--gacha-gold-300); }
+.fine--on-gold { color: color-mix(in srgb, var(--gacha-parchment) 75%, transparent); }
+.prompt--on-gold { color: var(--gacha-gold-300); text-align: center; }
+
+.icon-btn--on-gold { color: var(--gacha-gold-300); }
+
+/* --- Card grid --- */
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--s3);
+}
+
+.gacha-card {
+  position: relative;
+  aspect-ratio: 5 / 7;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: var(--gacha-purple-700);
+  display: block;
+  width: 100%;
+}
+.gacha-card--large { max-width: 220px; margin: 0 auto; }
+.gacha-card__art,
+.gacha-card__frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.gacha-card__frame { pointer-events: none; }
+.gacha-card.is-locked .gacha-card__art { filter: brightness(0.35) saturate(0.5); }
+.gacha-card__lock {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.gacha-card__copies {
+  position: absolute;
+  bottom: var(--s2);
+  right: var(--s2);
+  background: var(--gacha-gold-500);
+  color: var(--gacha-ink);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+}
+.gacha-card__badge {
+  position: absolute;
+  top: var(--s2);
+  left: var(--s2);
+  background: color-mix(in srgb, var(--gacha-purple-900) 80%, transparent);
+  color: var(--gacha-gold-300);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+}
+.gacha-card__name {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: var(--s1) var(--s2);
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+  background: linear-gradient(0deg, rgba(0,0,0,0.55), transparent);
+  color: #fff;
+}
+.gacha-card__effect {
+  position: absolute;
+  inset: -20%;
+  width: 140%;
+  height: 140%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.gacha-card__ribbon {
+  position: absolute;
+  top: -6px;
+  right: -10px;
+  width: 90px;
+  height: auto;
+}
+
+.card-detail { display: flex; flex-direction: column; gap: var(--s3); align-items: center; text-align: center; }
+
+/* --- Summon chest --- */
+
+.summon-chest {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: var(--s6) 0;
+  height: 260px;
+}
+.summon-chest__closed,
+.summon-chest__open {
+  position: absolute;
+  transition: opacity var(--dur-calm) var(--ease);
+}
+.summon-chest__open { opacity: 0; }
+.summon-chest.is-open .summon-chest__closed { opacity: 0; }
+.summon-chest.is-open .summon-chest__open { opacity: 1; }
+.summon-chest.is-shaking .summon-chest__closed { animation: chest-shake 0.5s var(--ease); }
+@keyframes chest-shake {
+  0%, 100% { transform: translateX(0) rotate(0); }
+  20% { transform: translateX(-5px) rotate(-3deg); }
+  40% { transform: translateX(5px) rotate(3deg); }
+  60% { transform: translateX(-4px) rotate(-2deg); }
+  80% { transform: translateX(4px) rotate(2deg); }
+}
+
+.pity-track { position: relative; width: 100%; max-width: 280px; margin: 0 auto; }
+.pity-track__fill {
+  position: absolute;
+  top: 42%;
+  left: 10%;
+  height: 16%;
+  background: var(--gacha-gold-500);
+  border-radius: var(--r-pill);
+  transition: width var(--dur-calm) var(--ease);
+}
+
+.summon-result {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s3);
+}
+.summon-result .gacha-card--reveal { animation: card-flip-in 0.5s var(--ease); }
+@keyframes card-flip-in {
+  from { opacity: 0; transform: translateY(10px) rotateY(90deg) scale(0.9); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Rarity accent glow behind the revealed card, absent for common/rare so the moment
+   is reserved for the tiers that should feel special. */
+.gacha-card--reveal.gacha-card--epic { box-shadow: 0 0 40px 6px color-mix(in srgb, var(--rarity-epic) 55%, transparent); }
+.gacha-card--reveal.gacha-card--legendary { box-shadow: 0 0 56px 10px color-mix(in srgb, var(--rarity-legendary) 60%, transparent); }
+
+/* ------------------------------------------------------------------ *
+ * PIN lock
+ * ------------------------------------------------------------------ */
+
+.pin-lock {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--s4);
+  padding: var(--s5);
+  background: var(--bg);
+}
+.pin-lock__input {
+  width: 100%;
+  text-align: center;
+  font-size: var(--step-3);
+  letter-spacing: 0.4em;
+  padding: var(--s4);
+  border-radius: var(--r-lg);
+  border: 1.5px solid var(--hairline);
+  background: var(--surface);
+}
+

@@ -1,18 +1,34 @@
-import { useRef, useState } from 'preact/hooks';
-import { Button, Card, Sheet } from '../components/ui';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { Art, Button, Card, Purse, Sheet } from '../components/ui';
+import { GUIDE_UNLOCK_COST, GUIDES } from '../content/guides';
 import { MOJO_STAGES } from '../content/mojoQuests';
 import { crisisResources, PARTNER_SUPPORT_NOTE } from '../content/safetyRules';
 import {
   APP_VERSION,
+  dataSummary,
+  type DataSummaryRow,
   deleteActivityHistory,
   deleteEverything,
+  deleteIntimacyPreferences,
   exportAll,
   importAll,
   resetRewards,
   SCHEMA_VERSION,
 } from '../db/db';
 import type { Settings as SettingsRow } from '../db/types';
-import { boot, refresh, reportPartnerRisk, saveProfile, saveSettings, useApp } from '../state/store';
+import { isValidPinFormat } from '../safety/pin';
+import {
+  boot,
+  disablePin,
+  ownsGuide,
+  refresh,
+  reportPartnerRisk,
+  saveProfile,
+  saveSettings,
+  setPin,
+  switchGuide,
+  useApp,
+} from '../state/store';
 
 const THEMES: { id: 'dawn' | 'blossom' | 'meadow' | 'tide'; label: string }[] = [
   { id: 'dawn', label: 'Dawn' },
@@ -32,13 +48,39 @@ const REGIONS: { id: SettingsRow['region']; label: string }[] = [
 ];
 
 export function SettingsScreen({ onScreening }: { onScreening: () => void }) {
-  const { profile, settings, mojo } = useApp();
-  const [confirm, setConfirm] = useState<null | 'history' | 'rewards' | 'everything'>(null);
+  const { profile, settings, mojo, wallet } = useApp();
+  const [confirm, setConfirm] = useState<null | 'history' | 'rewards' | 'everything' | 'intimacy'>(null);
   const [note, setNote] = useState('');
   const [showSupport, setShowSupport] = useState(false);
+  const [pinDraft, setPinDraft] = useState('');
+  const [pinConfirmDraft, setPinConfirmDraft] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [showDataSummary, setShowDataSummary] = useState(false);
+  const [summaryRows, setSummaryRows] = useState<DataSummaryRow[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (!showDataSummary) return;
+    void dataSummary().then(setSummaryRows);
+  }, [showDataSummary]);
+
   if (!profile || !settings) return null;
+
+  async function submitPin() {
+    setPinError('');
+    if (!isValidPinFormat(pinDraft)) {
+      setPinError('4 to 8 digits.');
+      return;
+    }
+    if (pinDraft !== pinConfirmDraft) {
+      setPinError('Those two didn\u2019t match.');
+      return;
+    }
+    await setPin(pinDraft);
+    setPinDraft('');
+    setPinConfirmDraft('');
+    setNote('PIN set. You\u2019ll need it next time the app opens.');
+  }
 
   async function download() {
     const bundle = await exportAll();
@@ -90,6 +132,45 @@ export function SettingsScreen({ onScreening }: { onScreening: () => void }) {
             ))}
           </div>
         </label>
+      </Card>
+
+      <Card>
+        <div class="row row--between">
+          <h2 class="h-sm">Your guide</h2>
+          {wallet && <Purse coins={wallet.coins} gems={wallet.gems} />}
+        </div>
+        <p class="fine">
+          Switching to a guide you already have is free, any time. A new one costs {GUIDE_UNLOCK_COST.coins}{' '}
+          coins, once — after that it's yours for good, same as anything else in the shop.
+        </p>
+        <div class="guide-picker">
+          {GUIDES.map((g) => {
+            const active = profile.guideId === g.id;
+            const owned = ownsGuide(g.id);
+            return (
+              <button
+                key={g.id}
+                class={`guide-picker__item ${active ? 'is-active' : ''}`}
+                onClick={async () => {
+                  const r = await switchGuide(g.id, GUIDE_UNLOCK_COST);
+                  setNote(
+                    r.ok
+                      ? active
+                        ? ''
+                        : `${g.name} is with you now.`
+                      : (r.message ?? ''),
+                  );
+                }}
+              >
+                <Art id={`${g.artId}-idle-front`} alt={g.name} width={64} height={64} />
+                <b>{g.name}</b>
+                {active && <span class="pill">Current</span>}
+                {!active && owned && <span class="pill pill--quiet">Owned</span>}
+                {!active && !owned && <span class="pill pill--quiet">{GUIDE_UNLOCK_COST.coins} coins</span>}
+              </button>
+            );
+          })}
+        </div>
       </Card>
 
       <Card>
@@ -186,14 +267,16 @@ export function SettingsScreen({ onScreening }: { onScreening: () => void }) {
       </Card>
 
       <Card>
-        <h2 class="h-sm">Mojo</h2>
+        <h2 class="h-sm">Mojo &amp; Sexy Time</h2>
         <p class="fine">
-          An optional part of the app about feeling like yourself in your own body again. It rewards
-          comfort, honesty and saying no. It never asks about sex you have had, how often, or whether anyone
-          else was happy with it.
+          One switch for the whole intimate-wellness side of the app: the Mojo ladder below, and Sexy
+          Time — a shuffle-through of activities on the Breathe page, shaped by a one-time preference
+          checklist. It rewards comfort, honesty and saying no. It never asks about sex you have had, how
+          often, or whether anyone else was happy with it, and no reward here is ever tied to a specific
+          act happening.
         </p>
         <Toggle
-          label="Turn on Mojo"
+          label="Turn on Mojo &amp; Sexy Time"
           checked={settings.mojoEnabled}
           onChange={(v) => saveSettings({ mojoEnabled: v })}
         />
@@ -210,8 +293,60 @@ export function SettingsScreen({ onScreening }: { onScreening: () => void }) {
         {settings.mojoEnabled && (
           <p class="fine">
             If anything hurts, stop and tell a clinician. Pain is common after birth and it is treatable —
-            it is not something to push through.
+            it is not something to push through. Any preference marked "no" in Sexy Time is permanent and
+            is never suggested again, no matter what.
           </p>
+        )}
+      </Card>
+
+      <Card>
+        <h2 class="h-sm">Privacy lock</h2>
+        <p class="fine">
+          A quick PIN before the app opens \u2014 just to keep this off the screen if someone else picks up
+          the phone. This is a courtesy screen, not real security: it doesn't encrypt anything, and anyone
+          with the device itself and enough patience could still get at the data underneath.
+        </p>
+        {settings.pinEnabled ? (
+          <>
+            <p class="fine">A PIN is set.</p>
+            <Button
+              variant="quiet"
+              full
+              onClick={async () => {
+                await disablePin();
+                setNote('PIN removed.');
+              }}
+            >
+              Remove PIN
+            </Button>
+          </>
+        ) : (
+          <>
+            <label class="field">
+              <span>New PIN (4\u20138 digits)</span>
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={8}
+                value={pinDraft}
+                onInput={(e) => setPinDraft((e.target as HTMLInputElement).value.replace(/\D/g, ''))}
+              />
+            </label>
+            <label class="field">
+              <span>Confirm PIN</span>
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={8}
+                value={pinConfirmDraft}
+                onInput={(e) => setPinConfirmDraft((e.target as HTMLInputElement).value.replace(/\D/g, ''))}
+              />
+            </label>
+            {pinError && <p class="error">{pinError}</p>}
+            <Button variant="secondary" full onClick={submitPin}>
+              Set PIN
+            </Button>
+          </>
         )}
       </Card>
 
@@ -222,6 +357,9 @@ export function SettingsScreen({ onScreening }: { onScreening: () => void }) {
           makes no network requests once it is installed. Deleting it from your home screen deletes the data
           with it.
         </p>
+        <Button variant="secondary" full onClick={() => setShowDataSummary(true)}>
+          See what's stored
+        </Button>
         <Button variant="secondary" full onClick={download}>
           Export everything (JSON)
         </Button>
@@ -234,6 +372,9 @@ export function SettingsScreen({ onScreening }: { onScreening: () => void }) {
         </Button>
         <Button variant="quiet" full onClick={() => setConfirm('rewards')}>
           Reset rewards
+        </Button>
+        <Button variant="quiet" full onClick={() => setConfirm('intimacy')}>
+          Clear Sexy Time preferences
         </Button>
         <Button variant="quiet" full onClick={() => setConfirm('everything')}>
           Delete everything
@@ -275,9 +416,25 @@ export function SettingsScreen({ onScreening }: { onScreening: () => void }) {
         </Button>
       </Sheet>
 
+      <Sheet open={showDataSummary} onClose={() => setShowDataSummary(false)} title="What's stored">
+        <p class="fine">Counts only \u2014 not the content itself. All of it stays on this device.</p>
+        <div class="stack">
+          {summaryRows.map((row) => (
+            <div key={row.label} class="row row--between">
+              <span>{row.label}</span>
+              <b>{row.count}</b>
+            </div>
+          ))}
+        </div>
+        <Button full onClick={() => setShowDataSummary(false)}>
+          Close
+        </Button>
+      </Sheet>
+
       <Sheet open={confirm !== null} onClose={() => setConfirm(null)} title="Are you sure?">
         {confirm === 'history' && <p>This removes your check-ins, weather and reflections. Your world and stars stay.</p>}
         {confirm === 'rewards' && <p>This sets coins, gems and unlocked items back to nothing. Your stars stay, because you earned them.</p>}
+        {confirm === 'intimacy' && <p>This clears every Sexy Time preference. You'll see the checklist again next time you open it.</p>}
         {confirm === 'everything' && <p>This deletes the whole thing, including your profile. It cannot be undone.</p>}
         <Button
           full
@@ -285,6 +442,7 @@ export function SettingsScreen({ onScreening }: { onScreening: () => void }) {
           onClick={async () => {
             if (confirm === 'history') await deleteActivityHistory();
             if (confirm === 'rewards') await resetRewards();
+            if (confirm === 'intimacy') await deleteIntimacyPreferences();
             if (confirm === 'everything') {
               await deleteEverything();
               await boot();

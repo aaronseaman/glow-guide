@@ -76,6 +76,16 @@ She can also switch partner content off herself in Settings, quietly, without tr
 
 The adult wellness module is off by default and switched on manually. Its content rewards communication, comfort, boundaries and self-regard. It never rewards intercourse, orgasm, frequency, or a partner's satisfaction — there is a test asserting that none of those words appear in any of its content. Any report of pain routes to a clinician rather than being gamified through, because pain after birth is common, treatable, and not something to push past.
 
+### Sexy Time
+
+Sexy Time is an extension of the mojo module, not a separate system — same opt-in flag, same reward rules, same safety posture. It adds one mechanism on top: a one-time preference checklist (`intimacyPreferenceItems.ts`) that lets a mother mark any activity category yes, curious, maybe, no, or skip.
+
+A **"no" is absolute**. `game/suggest.ts` reads it as a hard filter, not a scoring input: any activity tagged with an excluded category is removed from every future suggestion, silently, with no re-asking, and with no way for scoring or novelty bonuses to bring it back. This is covered directly by tests in `tests/intimacy.test.ts`, including a test that a "no" survives across repeated re-draws ("give me something else") in the same sitting.
+
+A "maybe" or a past "curious" is never treated as consent to anything — it only ever nudges what gets *suggested*, never what happens. The app has no way to know or record what actually occurs between two people; it only offers, and only offers things that haven't been explicitly ruled out.
+
+A handful of activities are gated behind `unlockCost` — opened once with already-earned coins or gems, exactly like a shop item. This is never real money, never a way to "earn" intimacy, and is filtered by the same suggestion engine as everything else: an unopened activity simply never appears until it's owned.
+
 ## What is deliberately absent
 
 - No diagnosis, ever, in any wording.

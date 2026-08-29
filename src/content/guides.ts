@@ -65,6 +65,14 @@ export const GUIDES_BY_ID: Record<GuideId, Guide> = Object.fromEntries(
   GUIDES.map((g) => [g.id, g]),
 ) as Record<GuideId, Guide>;
 
+/**
+ * The guide chosen at onboarding is always free — never re-charged for using the one
+ * you already have. Switching to a different guide for the first time costs this,
+ * once; after that it's owned and free to switch back to forever, same as any other
+ * shop unlock. See ownsGuide()/switchGuide() in state/store.ts.
+ */
+export const GUIDE_UNLOCK_COST = { coins: 150 };
+
 /** Every line a guide can say, keyed by moment. Flavour differs; meaning never does. */
 export type DialogueKey =
   | 'greeting-first'

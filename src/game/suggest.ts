@@ -1,5 +1,6 @@
 import { BABY_ACTIVITIES } from '../content/babyActivities';
 import { CBT_EXPERIMENTS } from '../content/cbtExperiments';
+import { INTIMACY_ACTIVITIES } from '../content/intimacyActivities';
 import { MOJO_QUESTS } from '../content/mojoQuests';
 import { CORE_QUESTS, type Energy, type Quest } from '../content/quests';
 import { RELATIONSHIP_QUESTS } from '../content/relationshipQuests';
@@ -11,6 +12,7 @@ export const ALL_QUESTS: Quest[] = [
   ...BABY_ACTIVITIES,
   ...RELATIONSHIP_QUESTS,
   ...MOJO_QUESTS,
+  ...INTIMACY_ACTIVITIES,
 ];
 
 export const QUESTS_BY_ID = new Map(ALL_QUESTS.map((q) => [q.id, q]));
@@ -30,6 +32,19 @@ export interface SuggestContext {
   count: number;
   /** Quests already shown in this sitting, so "give me something easier" moves on. */
   exclude?: Set<string>;
+  /**
+   * Preference-checklist item ids marked "no" (see intimacyPreferenceItems.ts). Any
+   * quest tagged with one of these in `categoryTags` is removed entirely — a hard
+   * boundary, not a scoring nudge, and never re-surfaced even with "give me something
+   * easier".
+   */
+  excludedItems?: Set<string>;
+  /** Item ids the mother is interested in — used only to bias scoring upward, never to gate. */
+  interestedItems?: Set<string>;
+  /** Ids of quests already unlocked (from db.unlocks). Anything with `unlockCost` that
+   *  is not in this set is filtered out entirely — it simply isn't offered until bought,
+   *  same as an unpurchased shop item never appearing in the garden. */
+  owned?: Set<string>;
   rnd?: () => number;
 }
 
@@ -70,6 +85,12 @@ export function suggestQuests(ctx: SuggestContext): Quest[] {
     // Gentler options rank higher when the ceiling is low.
     score += (ENERGY_ORDER[ctx.energyCeiling] - ENERGY_ORDER[quest.energy]) * 0.5;
 
+    // A category she marked yes/curious about ranks up, but this is only ever a nudge —
+    // the hard exclusion for "no" categories already happened in isEligible().
+    if (ctx.interestedItems && quest.categoryTags?.some((t) => ctx.interestedItems!.has(t))) {
+      score += 2;
+    }
+
     score += rnd() * 1.5; // keeps repeated visits from feeling mechanical
     return { quest, score };
   });
@@ -87,6 +108,10 @@ export function isEligible(q: Quest, ctx: SuggestContext): boolean {
   if (q.requiresOptIn === 'mojo' && !ctx.mojoEnabled) return false;
   if (ctx.minutesAvailable !== null && q.minutes > ctx.minutesAvailable) return false;
   if (isRetired(q.id, ctx.attempts)) return false;
+  // A "no" on any tagged category removes this quest permanently — checked before
+  // anything else so it can never be scored back in.
+  if (ctx.excludedItems?.size && q.categoryTags?.some((t) => ctx.excludedItems!.has(t))) return false;
+  if (q.unlockCost && !ctx.owned?.has(q.id)) return false;
   return true;
 }
 

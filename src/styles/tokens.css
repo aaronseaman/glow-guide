@@ -89,3 +89,22 @@
 :root[data-theme="blossom"]{ --accent: #D9648A; --accent-soft: var(--pink-100); }
 :root[data-theme="meadow"] { --accent: #5E9550; --accent-soft: var(--leaf-100); }
 :root[data-theme="tide"]   { --accent: #3574B8; --accent-soft: var(--blue-100); }
+
+/* --- Collection / Summon / Chest module tokens ---
+   Scoped to those three screens only. The rest of the app keeps its calm violet
+   system untouched; this is deliberately its own visual "world", matching the
+   reference's own UI being one cohesive game distinct from the rest of the app. */
+:root {
+  --gacha-purple-900: #2E1D52;
+  --gacha-purple-700: #4A2E7A;
+  --gacha-gold-500:   #D9A63E;
+  --gacha-gold-300:   #E8C878;
+  --gacha-parchment:  #F2E4C8;
+  --gacha-ink:        #2B1D14;
+
+  --rarity-common:    #6FA85B;
+  --rarity-rare:      #3F8FDE;
+  --rarity-epic:      #A24FC7;
+  --rarity-legendary: #D9A63E;
+}
+

@@ -3,14 +3,25 @@ import { Art, Button, Card, Sheet, TabBar, type Tab } from './components/ui';
 import { GUIDES_BY_ID } from './content/guides';
 import { isCrisisLevel, shouldOfferScreening } from './safety/machine';
 import { Breathe } from './screens/Breathe';
+import { CloseUp } from './screens/CloseUp';
+import { Collection } from './screens/Collection';
+import { ConflictReset } from './screens/ConflictReset';
 import { Crisis } from './screens/Crisis';
+import { GuessGame } from './screens/GuessGame';
+import { HelpMeSayThis } from './screens/HelpMeSayThis';
 import { Home } from './screens/Home';
+import { IntimacyPreferences } from './screens/IntimacyPreferences';
 import { Journey } from './screens/Journey';
 import { Onboarding } from './screens/Onboarding';
+import { PinLock } from './screens/PinLock';
+import { RepairAttempts } from './screens/RepairAttempts';
 import { Screening } from './screens/Screening';
 import { SettingsScreen } from './screens/Settings';
+import { SexyTime } from './screens/SexyTime';
 import { Shop } from './screens/Shop';
+import { Summon } from './screens/Summon';
 import { Tend } from './screens/Tend';
+import { Trends } from './screens/Trends';
 import { WeatherCheck } from './screens/WeatherCheck';
 import { acceptCelebration, applySafetyEvent, boot, useApp } from './state/store';
 
@@ -22,7 +33,21 @@ const TABS: Tab[] = [
   { id: 'more', label: 'More', glyph: 'more' },
 ];
 
-type Route = 'tabs' | 'tend' | 'weather' | 'screening';
+type Route =
+  | 'tabs'
+  | 'tend'
+  | 'weather'
+  | 'screening'
+  | 'sexy-time'
+  | 'intimacy-prefs'
+  | 'help-me-say-this'
+  | 'conflict-reset'
+  | 'repair-attempts'
+  | 'trends'
+  | 'collection'
+  | 'summon'
+  | 'guess-game'
+  | 'close-up';
 
 export function App() {
   const app = useApp();
@@ -51,8 +76,12 @@ export function App() {
 
   if (!app.profile?.profileCompleted) return <Onboarding />;
 
-  // Crisis mode replaces the entire app. Nothing else renders.
+  // Crisis mode replaces the entire app. Nothing else renders — including the PIN
+  // lock below, deliberately: a genuine crisis should never be gated behind a
+  // forgotten PIN, and both people who'd use this app know it either way.
   if (app.safety && isCrisisLevel(app.safety.level)) return <Crisis />;
+
+  if (app.locked) return <PinLock />;
 
   if (route === 'weather') {
     return <WeatherCheck onDone={() => setRoute('tabs')} onBack={() => setRoute('tabs')} />;
@@ -63,6 +92,36 @@ export function App() {
   if (route === 'screening') {
     return <Screening onDone={() => setRoute('tabs')} />;
   }
+  if (route === 'intimacy-prefs') {
+    return <IntimacyPreferences onDone={() => setRoute('sexy-time')} />;
+  }
+  if (route === 'sexy-time') {
+    return <SexyTime onExit={() => setRoute('tabs')} onPreferences={() => setRoute('intimacy-prefs')} />;
+  }
+  if (route === 'help-me-say-this') {
+    return <HelpMeSayThis onDone={() => setRoute('tabs')} />;
+  }
+  if (route === 'conflict-reset') {
+    return <ConflictReset onDone={() => setRoute('tabs')} />;
+  }
+  if (route === 'repair-attempts') {
+    return <RepairAttempts onDone={() => setRoute('tabs')} />;
+  }
+  if (route === 'trends') {
+    return <Trends onDone={() => setRoute('tabs')} />;
+  }
+  if (route === 'collection') {
+    return <Collection onExit={() => setRoute('tabs')} onSummon={() => setRoute('summon')} />;
+  }
+  if (route === 'summon') {
+    return <Summon onExit={() => setRoute('tabs')} onCollection={() => setRoute('collection')} />;
+  }
+  if (route === 'guess-game') {
+    return <GuessGame onDone={() => setRoute('tabs')} />;
+  }
+  if (route === 'close-up') {
+    return <CloseUp onDone={() => setRoute('tabs')} />;
+  }
 
   const offerScreening = app.safety ? shouldOfferScreening(app.safety) : false;
 
@@ -70,9 +129,24 @@ export function App() {
     <div class="app">
       <main class="app__main">
         {tab === 'home' && <Home onTend={() => setRoute('tend')} onWeather={() => setRoute('weather')} />}
-        {tab === 'journey' && <Journey />}
-        {tab === 'breathe' && <Breathe />}
-        {tab === 'shop' && <Shop />}
+        {tab === 'journey' && (
+          <Journey
+            onTrends={() => setRoute('trends')}
+            onHelpMeSayThis={() => setRoute('help-me-say-this')}
+            onConflictReset={() => setRoute('conflict-reset')}
+            onRepairAttempts={() => setRoute('repair-attempts')}
+            onGuessGame={() => setRoute('guess-game')}
+            onCloseUp={() => setRoute('close-up')}
+          />
+        )}
+        {tab === 'breathe' && (
+          <Breathe
+            onSexyTime={() =>
+              setRoute(app.intimacyPreferences.length === 0 ? 'intimacy-prefs' : 'sexy-time')
+            }
+          />
+        )}
+        {tab === 'shop' && <Shop onCollection={() => setRoute('collection')} />}
         {tab === 'more' && <SettingsScreen onScreening={() => setRoute('screening')} />}
 
         {tab === 'home' && offerScreening && app.safety?.level !== 'normal' && (

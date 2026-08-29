@@ -21,6 +21,20 @@ export interface Quest {
   requiresPartner?: boolean;
   /** Only offered when the matching module is switched on in Settings. */
   requiresOptIn?: 'mojo';
+  /**
+   * Preference-checklist categories this quest touches (see
+   * content/intimacyPreferenceItems.ts). A quest is suppressed entirely if the mother
+   * has marked any of its categories "no" — a hard boundary, never softened, never
+   * asked again. This is separate from `requiresOptIn`, which gates the whole module.
+   */
+  categoryTags?: string[];
+  /**
+   * If set, this quest starts locked and is unlocked once with earned currency,
+   * exactly like a shop item — never with real money, never time-limited, never
+   * suggested as a way to "earn" intimacy. Coins already exist; this just gives them
+   * one more place to be spent.
+   */
+  unlockCost?: { coins?: number; gems?: number };
 }
 
 export const CORE_QUESTS: Quest[] = [

@@ -152,10 +152,11 @@ The 30 UI glyphs in `src/icons/Glyph.tsx` are hand-drawn inline SVG and ship ins
 
 | | Files |
 |---|---|
-| Required today | 77 |
-| Queued | 11 |
-| Illustration masters (required + queued) | 88 |
-| Icons and splash | 10 |
-| **Total** | **98** |
+| **Deployed today** (in `public/art/`) | **78** |
+| Remaining from the original 88-illustration set | 10 |
+| Collection/Summon module — active (rendered by real screens) | 13 |
+| Collection/Summon module — queued (planned, not yet wired to a screen) | 16 |
+| Icons and splash (from 2 masters) | 10 |
+| **Grand total, whole app** | **127** |
 
-Produced from **90 PNG masters** (88 illustrations + 2 icon/splash masters), generated from **12 prompt templates** in `ART_ASSET_PROMPTS.md` — the 30 guide poses are fully written out individually; character sheets beyond that, weather, badges, and item sets are each one shared prompt with a per-asset TASK line.
+The 10 core-app leftovers and the 2 icon/splash masters have prompts in `ART_ASSET_PROMPTS.md`. The full Collection/Summon set (29 files) is in `REMAINING_ASSET_PROMPTS.md`, along with a consolidated single-paste version of everything not yet deployed. See that file for the current, authoritative "what's missing" list — it's derived directly from what the code actually references, not from this document's original plan.

@@ -59,6 +59,19 @@ Chests exist. Casino mechanics do not.
 - No near-miss animation, no spinning reel, no rarity reveal sequence.
 - No purchasable keys, no premium currency, no ads, no ad-for-reward.
 
+## Collection & Summon
+
+A separate, opt-in-adjacent progression layer sitting next to the calm garden shop rather than replacing it — its own visual world (purple/gold/parchment, see `ART_BIBLE.md`), its own screens, and, deliberately, its own set of rules that are stricter than the shop's in one specific way: **this is the one place in the app with genuine weighted-random reward**, and it is treated with corresponding care.
+
+- **Currency**: gems only (`PULL_COST`, `game/gacha.ts`), never coins, never real money — there is no payment code anywhere in this app and this feature does not add any.
+- **Odds**: fixed weights (common 60 / rare 28 / epic 10 / legendary 2, summing to exactly 100, tested) never change based on spend, streak, or anything else.
+- **Pity**: a running counter (`PITY_THRESHOLD = 20`) forces a floor of epic-or-better after twenty pulls without one — bounding the worst-case losing streak without touching the odds on any pull below that threshold. Tested directly.
+- **No dead pulls**: a duplicate always converts to coins on the spot (`DUPLICATE_REFUND`), scaled by rarity. A pull is never worth nothing.
+- **Crisis gate**: `pullCard()` calls the exact same `isCrisis()` function that already zeroes the rest of the reward economy in crisis mode — not a parallel rule written for this feature, the same one, checked first, before currency is even spent.
+- **No completion pressure**: the Collection screen deliberately has no "N of 32" counter anywhere on it. Collecting is a byproduct of pulling, never a target being chased.
+
+This mechanic exists by deliberate choice, not oversight: an earlier draft of this feature used a fully deterministic reveal specifically to avoid variable-ratio reinforcement, the reward schedule behind compulsive-checking behavior. It was changed to weighted-random at the explicit, informed request of the two people this build is for — not shipped by default, and worth re-reviewing before this build is ever used by anyone else.
+
 ## The suggestion engine
 
 `src/game/suggest.ts` filters, then softly scores.

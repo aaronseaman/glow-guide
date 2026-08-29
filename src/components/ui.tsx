@@ -162,6 +162,44 @@ export function Purse({ coins, gems, hidden }: { coins: number; gems: number; hi
 }
 
 /* ------------------------------------------------------------------ *
+ * Reward burst — a brief "+N coins" toast, distinct from the milestone/
+ * birthday celebration sheet, used anywhere a small currency gain should be
+ * visible without interrupting the flow.
+ * ------------------------------------------------------------------ */
+
+export function RewardBurst({
+  coins,
+  gems,
+  onDone,
+}: {
+  coins: number;
+  gems: number;
+  onDone: () => void;
+}) {
+  useEffect(() => {
+    const t = window.setTimeout(onDone, 1600);
+    return () => window.clearTimeout(t);
+  }, [onDone]);
+
+  if (coins <= 0 && gems <= 0) return null;
+
+  return (
+    <div class="reward-burst" role="status" aria-live="polite">
+      {coins > 0 && (
+        <span class="reward-burst__chip">
+          <Glyph name="coin" size={15} label="Coins earned" />+{coins}
+        </span>
+      )}
+      {gems > 0 && (
+        <span class="reward-burst__chip reward-burst__chip--gem">
+          <Glyph name="gem" size={15} label="Gems earned" />+{gems}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ *
  * Sheet
  * ------------------------------------------------------------------ */
 
